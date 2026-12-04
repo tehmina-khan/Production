@@ -1,4 +1,4 @@
-// Hero Calendar-Flip Words (2-second cycle) STARTS HERE
+// Hero Calendar-Flip Words (1.5-second cycle) STARTS HERE
 const flipWords = [...document.querySelectorAll('.calendar-flip .flip-word')];
 if (flipWords.length > 1) {
   let wordIndex = 0;
@@ -25,7 +25,7 @@ if (flipWords.length > 1) {
     wordIndex = nextIndex;
   }, 1500);
 }
-// Hero Calendar-Flip Words (2-second cycle) ENDS HERE
+// Hero Calendar-Flip Words (1.5-second cycle) ENDS HERE
 
 
 // Hero 5-Image Slider (Horizontal Sliding Track)
@@ -102,21 +102,24 @@ if (heroSlider) {
 // HERO SLIDER ENDS HERE
 
 // Footer year
-document.getElementById('year').textContent = new Date().getFullYear();
+const yearEl = document.getElementById('year');
+if (yearEl) yearEl.textContent = new Date().getFullYear();
 
 // Header shadow on scroll
 const header = document.querySelector('.site-header');
-const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 10);
+const onScroll = () => header?.classList.toggle('scrolled', window.scrollY > 10);
 window.addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
 // Mobile menu
 const toggle = document.querySelector('.nav-toggle');
 const links = document.querySelector('.nav-links');
-toggle.addEventListener('click', () => {
-  const open = links.classList.toggle('open');
-  toggle.setAttribute('aria-expanded', open);
-});
+if (toggle && links) {
+  toggle.addEventListener('click', () => {
+    const open = links.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open);
+  });
+}
 
 // Scroll reveal
 const revealObserver = new IntersectionObserver((entries) => {
@@ -198,7 +201,7 @@ if (feed) {
       const img = p.media_type === 'VIDEO' ? p.thumbnail_url : p.media_url;
       const caption = (p.caption || '').slice(0, 110);
       return `<a class="post reveal" style="--d:${(i % 3) * 0.1}s" href="${p.permalink}" target="_blank" rel="noopener">
-        <img src="${img}" alt="${caption.replace(/"/g, '&quot;')}" loading="lazy">
+        <img src="${img}" alt="${caption.replace(/"/g, '"')}" loading="lazy">
         <span class="cap">${caption}</span></a>`;
     }).join('');
     observeReveals();
@@ -268,8 +271,165 @@ if (header && footerEl) {
 }
 
 
+// =========================================================
+// UNIFIED LEAD & BOOKING ENGINE (Sheets + Email + WhatsApp)
+// =========================================================
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyBeoFNrnGBU14SBTe_n6GDaJ7HKEuWeEunPCKC-3LN9tIWwFCWn9lnhq4HifehF64/exec';
+const WHATSAPP_NUMBER = '971527689121';
 
-// Booking Page: Live Summary, URL Pre-fill & Structured WhatsApp Request
+// Generate unique UUID per form session to block duplicate submissions
+const createSubmissionId = () =>
+  (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : 'sub-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+
+// Send normalized payload to Google Apps Script (text/plain avoids CORS preflight)
+async function saveToGoogleBackend(payload) {
+  const response = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) {
+    throw new Error('Network response was not ok');
+  }
+  return response.json();
+}
+
+
+// 1. CONTACT PAGE (contact.html -> Cn-00001) &
+// 2. BOOK A CALL PAGE (call.html -> Cl-00001)
+function initLeadForm({ formId, alertId, formType, buttonIdleText, waSubject }) {
+  const form = document.getElementById(formId);
+  if (!form) return;
+
+  const alertEl = document.getElementById(alertId);
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let submissionId = createSubmissionId();
+  let isSubmitting = false;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (alertEl) {
+      alertEl.textContent = '';
+      alertEl.style.color = '#b71c1c';
+    }
+
+    // Validate required fields
+    const requiredFields = [...form.querySelectorAll('[required]')];
+    let firstInvalid = null;
+
+    requiredFields.forEach((field) => {
+      const empty = !field.value.trim() || field.value.trim() === '+971';
+      field.classList.toggle('invalid', empty);
+      if (empty && !firstInvalid) firstInvalid = field;
+    });
+
+    if (firstInvalid) {
+      if (alertEl) alertEl.textContent = 'Please fill in all required fields before submitting.';
+      firstInvalid.focus();
+      return;
+    }
+
+    // Extract normalized fields regardless of slight HTML attribute differences
+    const getVal = (sel) => (form.querySelector(sel)?.value || '').trim();
+    const payload = {
+      formType,
+      submissionId,
+      name: getVal('[name="name"], [name="customerName"], #name'),
+      phone: getVal('[name="phone"], [name="mobileNumber"], [type="tel"]'),
+      email: getVal('[name="email"], [type="email"]'),
+      location: getVal('[name="location"]'),
+      service: getVal('[name="service"], [name="subject"], select'),
+      serviceOption: '',
+      propertyType: getVal('[name="propertyType"]'),
+      quantity: '',
+      preferredDate: getVal('[type="date"]'),
+      preferredTime: '',
+      message: getVal('[name="message"], [name="notes"], textarea')
+    };
+
+    // Lock UI against double-clicks
+    isSubmitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting...';
+    }
+
+    try {
+      const result = await saveToGoogleBackend(payload);
+      if (result.status !== 'success' && result.status !== 'duplicate') {
+        throw new Error(result.message || 'Submission failed');
+      }
+
+      const ref = result.referenceNumber;
+
+      // Build optional WhatsApp message containing the generated Reference Number
+      const waLines = [
+        `*${waSubject}*`,
+        `*Reference No:* ${ref}`,
+        '────────────────────',
+        payload.name ? `*Name:* ${payload.name}` : null,
+        payload.phone ? `*Phone:* ${payload.phone}` : null,
+        payload.location ? `*Location:* ${payload.location}` : null,
+        payload.service ? `*Service:* ${payload.service}` : null,
+        payload.message ? `*Details:* ${payload.message}` : null
+      ].filter(Boolean);
+
+      const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(waLines.join('\n'))}`;
+
+      form.reset();
+      submissionId = createSubmissionId(); // Fresh token for next submission
+
+      if (alertEl) {
+        alertEl.style.color = '#111111';
+        alertEl.innerHTML = `
+          <div style="margin-top:.75rem;padding:1rem 1.15rem;background:#f7f5ef;border:1.5px solid #ffcb1b;border-radius:14px;">
+            <strong>Request Received — Ref: ${ref}</strong><br>
+            <span style="font-size:.9rem;color:#444;">Your details have been logged and sent to our Dubai team. Please quote <b>${ref}</b> for faster follow-up.</span><br>
+            <a href="${waUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:.6rem;font-weight:600;color:#111;border-bottom:2px solid #ffcb1b;">
+              Also send via WhatsApp →
+            </a>
+          </div>
+        `;
+      }
+    } catch (err) {
+      if (alertEl) {
+        alertEl.style.color = '#b71c1c';
+        alertEl.textContent = 'Unable to submit right now. Please check your connection and try again.';
+      }
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = buttonIdleText;
+      }
+    }
+  });
+}
+
+// Initialize contact.html form
+initLeadForm({
+  formId: 'contact-form',
+  alertId: 'contact-alert',
+  formType: 'contact',
+  buttonIdleText: 'SUBMIT',
+  waSubject: '📩 GENERAL CONTACT INQUIRY — AISTIBAQI'
+});
+
+// Initialize call.html form
+initLeadForm({
+  formId: 'call-form',
+  alertId: 'call-alert',
+  formType: 'call',
+  buttonIdleText: 'Book the call now',
+  waSubject: '📞 PRIORITY CALL REQUEST — AISTIBAQI'
+});
+
+
+// 3. SERVICE BOOKING PAGE (book.html -> Live Summary, URL Pre-fill, bk-00001 + WhatsApp)
 const bookingForm = document.getElementById('booking-form');
 if (bookingForm) {
   const serviceEl = document.getElementById('bk-service');
@@ -285,6 +445,10 @@ if (bookingForm) {
   const notesEl = document.getElementById('bk-notes');
   const agreeEl = document.getElementById('bk-agree');
   const alertEl = document.getElementById('booking-alert');
+  const submitBtn = bookingForm.querySelector('button[type="submit"]');
+
+  let bookingSubmissionId = createSubmissionId();
+  let isBookingSubmitting = false;
 
   // Prevent selecting past dates
   if (dateEl) {
@@ -325,129 +489,101 @@ if (bookingForm) {
   bookingForm.addEventListener('change', syncSummary);
   syncSummary();
 
-  // Validate & open structured WhatsApp message
-  bookingForm.addEventListener('submit', (e) => {
+  // Validate, save to Google Sheets + Email, then open structured WhatsApp message
+  bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    alertEl.textContent = '';
+    if (isBookingSubmitting) return;
+    if (alertEl) {
+      alertEl.textContent = '';
+      alertEl.style.color = '#b71c1c';
+    }
 
     const requiredFields = [serviceEl, propertyEl, nameEl, phoneEl, locationEl, dateEl, timeEl];
     let firstInvalid = null;
 
     requiredFields.forEach(field => {
+      if (!field) return;
       const empty = !field.value.trim() || field.value.trim() === '+971';
       field.classList.toggle('invalid', empty);
       if (empty && !firstInvalid) firstInvalid = field;
     });
 
     if (firstInvalid) {
-      alertEl.textContent = 'Please complete all required fields marked with * before continuing.';
+      if (alertEl) alertEl.textContent = 'Please complete all required fields marked with * before continuing.';
       firstInvalid.focus();
       return;
     }
 
-    if (!agreeEl.checked) {
-      alertEl.textContent = 'Please tick the confirmation checkbox to prepare your WhatsApp booking request.';
+    if (agreeEl && !agreeEl.checked) {
+      if (alertEl) alertEl.textContent = 'Please tick the confirmation checkbox to prepare your WhatsApp booking request.';
       agreeEl.focus();
       return;
     }
 
-    const lines = [
+    const payload = {
+      formType: 'book',
+      submissionId: bookingSubmissionId,
+      name: nameEl.value.trim(),
+      phone: phoneEl.value.trim(),
+      email: emailEl ? emailEl.value.trim() : '',
+      location: locationEl.value.trim(),
+      service: serviceEl.value,
+      serviceOption: optionEl ? optionEl.value : '',
+      propertyType: propertyEl.value,
+      quantity: qtyEl ? qtyEl.value.trim() : '',
+      preferredDate: dateEl.value,
+      preferredTime: timeEl.value,
+      message: notesEl ? notesEl.value.trim() : ''
+    };
+
+    isBookingSubmitting = true;
+    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Generating Reference & Preparing WhatsApp...</span>';
+    }
+
+    let ref = 'PENDING';
+    try {
+      const result = await saveToGoogleBackend(payload);
+      if (result.referenceNumber) {
+        ref = result.referenceNumber;
+      }
+      bookingSubmissionId = createSubmissionId();
+    } catch (err) {
+      // Fallback: still allow WhatsApp booking even if network blocks Apps Script
+      console.error('Sheet logging error:', err);
+    } finally {
+      isBookingSubmitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalBtnHtml;
+      }
+    }
+
+    if (alertEl && ref !== 'PENDING') {
+      alertEl.style.color = '#111111';
+      alertEl.innerHTML = `Booking logged under Reference <b>${ref}</b>. Opening WhatsApp...`;
+    }
+
+    const waLines = [
       '*NEW SERVICE BOOKING REQUEST — AISTIBAQI*',
-      '',
-      `*Service:* ${serviceEl.value}`,
-      `*Service Option:* ${optionEl.value}`,
-      qtyEl.value.trim() ? `*Quantity / Units:* ${qtyEl.value.trim()}` : null,
-      `*Property Type:* ${propertyEl.value}`,
-      `*Customer Name:* ${nameEl.value.trim()}`,
-      `*Mobile Number:* ${phoneEl.value.trim()}`,
-      emailEl.value.trim() ? `*Email:* ${emailEl.value.trim()}` : null,
-      `*Dubai Location:* ${locationEl.value.trim()}`,
-      `*Preferred Date:* ${dateEl.value}`,
-      `*Preferred Time:* ${timeEl.value}`,
-      notesEl.value.trim() ? `*Additional Notes:* ${notesEl.value.trim()}` : null
+      `*Booking Ref:* ${ref}`,
+      '────────────────────',
+      `*Service:* ${payload.service}`,
+      payload.serviceOption ? `*Service Option:* ${payload.serviceOption}` : null,
+      payload.quantity ? `*Quantity / Units:* ${payload.quantity}` : null,
+      `*Property Type:* ${payload.propertyType}`,
+      `*Customer Name:* ${payload.name}`,
+      `*Mobile Number:* ${payload.phone}`,
+      payload.email ? `*Email:* ${payload.email}` : null,
+      `*Dubai Location:* ${payload.location}`,
+      `*Preferred Date:* ${payload.preferredDate}`,
+      `*Preferred Time:* ${payload.preferredTime}`,
+      payload.message ? `*Additional Notes:* ${payload.message}` : null
     ].filter(Boolean);
 
-    const waUrl = `https://wa.me/971527689121?text=${encodeURIComponent(lines.join('\n'))}`;
+    const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(waLines.join('\n'))}`;
     window.open(waUrl, '_blank', 'noopener');
   });
 }
-
-
-// =========================================================
-// WHATSAPP HANDLERS: contact.html vs. call.html
-// (Leaves book.html completely untouched)
-// =========================================================
-const setupSimpleWhatsAppForm = ({ formId, alertId, subject, priorityNote }) => {
-  const form = document.getElementById(formId);
-  if (!form) return;
-
-  const alertEl = document.getElementById(alertId);
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (alertEl) alertEl.textContent = '';
-
-    // Validate required fields
-    const requiredFields = [...form.querySelectorAll('[required]')];
-    let firstInvalid = null;
-
-    requiredFields.forEach((field) => {
-      const isEmpty = !field.value.trim() || field.value.trim() === '+971';
-      field.classList.toggle('invalid', isEmpty);
-      if (isEmpty && !firstInvalid) firstInvalid = field;
-    });
-
-    if (firstInvalid) {
-      if (alertEl) {
-        alertEl.textContent = 'Please fill in all required fields before continuing.';
-      }
-      firstInvalid.focus();
-      return;
-    }
-
-    // Collect filled fields dynamically from the form
-    const lines = [
-      `*${subject}*`,
-      `_${priorityNote}_`,
-      '────────────────────',
-      ''
-    ];
-
-    const controls = [...form.querySelectorAll('input, select, textarea')];
-    controls.forEach((el) => {
-      if (el.type === 'submit' || el.type === 'button' || el.type === 'hidden') return;
-      const val = el.value.trim();
-      if (!val || val === '+971') return;
-
-      // Derive a clean label from <label>, name, or placeholder
-      const labelEl = el.id ? form.querySelector(`label[for="${el.id}"]`) : null;
-      const rawLabel =
-        (labelEl && labelEl.textContent.replace('*', '').trim()) ||
-        el.getAttribute('name') ||
-        el.getAttribute('placeholder') ||
-        'Details';
-
-      const formattedLabel = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
-      lines.push(`*${formattedLabel}:* ${val}`);
-    });
-
-    const waUrl = `https://wa.me/971527689121?text=${encodeURIComponent(lines.join('\n'))}`;
-    window.open(waUrl, '_blank', 'noopener');
-  });
-};
-
-// 1. contact.html -> General Contact Inquiry
-setupSimpleWhatsAppForm({
-  formId: 'contact-form',
-  alertId: 'contact-alert',
-  subject: '📩 GENERAL CONTACT INQUIRY — AISTIBAQI',
-  priorityNote: 'Submitted via Contact Page'
-});
-
-// 2. call.html -> High-Priority Call Request
-setupSimpleWhatsAppForm({
-  formId: 'call-form',
-  alertId: 'call-alert',
-  subject: '📞 PRIORITY CALL REQUEST — AISTIBAQI',
-  priorityNote: 'High-Priority Request via Book a Call Page'
-});
