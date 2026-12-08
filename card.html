@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Business Card</title>
+  <style>
+    :root {
+      --bg-color: #f4f5f7;
+      --card-bg: #ffffff;
+      --header-bg: #1e1e24;
+      --text-main: #18181b;
+      --text-muted: #52525b;
+      --border-color: #e4e4e7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 1.25rem;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card-bg);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+      border: 1px solid var(--border-color);
+      text-align: center;
+    }
+
+    .card-header {
+      background: var(--header-bg);
+      height: 130px;
+    }
+
+    .avatar-wrapper {
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      border: 4px solid var(--card-bg);
+      overflow: hidden;
+      margin: -58px auto 0;
+      position: relative;
+      z-index: 2;
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    }
+
+    .avatar-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Use contain fit for company logo so edges aren't cropped */
+    .avatar-wrapper.is-logo img {
+      object-fit: contain;
+      padding: 10px;
+    }
+
+    .card-body {
+      padding: 1.25rem 1.5rem 2rem;
+    }
+
+    h1 {
+      font-size: clamp(1.35rem, 4vw, 1.65rem);
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+
+    .role {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .company {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .save-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 0.9rem 1.25rem;
+      background-color: var(--header-bg);
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-bottom: 1.5rem;
+    }
+
+    .links-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      text-align: left;
+    }
+
+    .link-item {
+      display: block;
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+      font-size: 0.92rem;
+    }
+
+    .link-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .link-value {
+      font-weight: 500;
+      word-break: break-all;
+    }
+
+    .back-home {
+      display: inline-block;
+      margin-top: 1.35rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="card">
+    <div class="card-header"></div>
+
+    <div class="avatar-wrapper" id="avatar-box">
+      <img id="profile-photo" src="" alt="Profile" crossorigin="anonymous" />
+    </div>
+
+    <div class="card-body">
+      <h1 id="display-name"></h1>
+      <p class="role" id="display-role"></p>
+      <p class="company" id="display-company"></p>
+
+      <button class="save-btn" id="save-contact-btn" type="button">+ Save to Contacts</button>
+
+      <div class="links-list" id="links-container"></div>
+
+      <a href="/" class="back-home">Visit Main Website →</a>
+    </div>
+  </main>
+
+  <script>
+    // ALL 4 PROFILES IN ONE PLACE
+    const PROFILES = {
+      company: {
+        isCompany: true,
+        firstName: "",
+        lastName: "",
+        organization: "Aistibaqi Technical Services",
+        title: "Building Renovation & Maintenance",
+        phoneWork: "+971-4-000-0000",
+        phoneMobile: "+971-50-000-0000",
+        email: "info@aistibaqi.com",
+        website: "https://aistibaqi.com",
+        photoUrl: "assets/company-logo.png"
+      },
+      stakeholder1: {
+        isCompany: false,
+        firstName: "Ahmed",
+        lastName: "Khan",
+        organization: "Aistibaqi Technical Services",
+        title: "Managing Director",
+        phoneWork: "+971-4-000-0000",
+        phoneMobile: "+971-50-111-1111",
+        email: "ahmed@aistibaqi.com",
+        website: "https://aistibaqi.com",
+        photoUrl: "assets/stakeholder1.jpg"
+      },
+      stakeholder2: {
+        isCompany: false,
+        firstName: "Sara",
+        lastName: "Malik",
+        organization: "Aistibaqi Technical Services",
+        title: "Operations Director",
+        phoneWork: "+971-4-000-0000",
+        phoneMobile: "+971-50-222-2222",
+        email: "sara@aistibaqi.com",
+        website: "https://aistibaqi.com",
+        photoUrl: "assets/stakeholder2.jpg"
+      },
+      stakeholder3: {
+        isCompany: false,
+        firstName: "Usman",
+        lastName: "Tariq",
+        organization: "Aistibaqi Technical Services",
+        title: "Technical Director",
+        phoneWork: "+971-4-000-0000",
+        phoneMobile: "+971-50-333-3333",
+        email: "usman@aistibaqi.com",
+        website: "https://aistibaqi.com",
+        photoUrl: "assets/stakeholder3.jpg"
+      }
+    };
+
+    // Determine which card to show from ?id=... (defaults to 'company')
+    const params = new URLSearchParams(window.location.search);
+    const profileKey = params.get("id") || "company";
+    const activeProfile = PROFILES[profileKey] || PROFILES.company;
+
+    function renderCard() {
+      const displayName = activeProfile.isCompany
+        ? activeProfile.organization
+        : `${activeProfile.firstName} ${activeProfile.lastName}`.trim();
+
+      document.title = `${displayName} — Digital Card`;
+      document.getElementById("display-name").textContent = displayName;
+      document.getElementById("display-role").textContent = activeProfile.title;
+      document.getElementById("display-company").textContent = activeProfile.isCompany
+        ? ""
+        : activeProfile.organization;
+
+      const avatarBox = document.getElementById("avatar-box");
+      if (activeProfile.isCompany) avatarBox.classList.add("is-logo");
+      document.getElementById("profile-photo").src = activeProfile.photoUrl;
+
+      const links = [
+        { label: "Mobile", value: activeProfile.phoneMobile, href: `tel:${activeProfile.phoneMobile}` },
+        { label: "Office", value: activeProfile.phoneWork, href: `tel:${activeProfile.phoneWork}` },
+        { label: "Email", value: activeProfile.email, href: `mailto:${activeProfile.email}` },
+        { label: "Website", value: activeProfile.website.replace(/^https?:\/\//, ""), href: activeProfile.website }
+      ];
+
+      document.getElementById("links-container").innerHTML = links
+        .filter((item) => item.value)
+        .map(
+          (item) => `
+          <a class="link-item" href="${item.href}" target="_blank" rel="noopener">
+            <span class="link-label">${item.label}</span>
+            <span class="link-value">${item.value}</span>
+          </a>`
+        )
+        .join("");
+    }
+
+    function getBase64Avatar(imgElement) {
+      return new Promise((resolve) => {
+        try {
+          if (!imgElement || !imgElement.complete || imgElement.naturalWidth === 0) return resolve(null);
+          const canvas = document.createElement("canvas");
+          const size = 240;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+
+          // White background ensures transparent PNG logos don't turn black in JPEG
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(imgElement, 0, 0, size, size);
+
+          resolve(canvas.toDataURL("image/jpeg", 0.85).split(",")[1]);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    async function triggerVCardDownload() {
+      const base64Photo = await getBase64Avatar(document.getElementById("profile-photo"));
+      const fullName = activeProfile.isCompany
+        ? activeProfile.organization
+        : `${activeProfile.firstName} ${activeProfile.lastName}`.trim();
+
+      const vcardLines = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        activeProfile.isCompany
+          ? `N:;;;;`
+          : `N:${activeProfile.lastName};${activeProfile.firstName};;;`,
+        `FN:${fullName}`,
+        `ORG:${activeProfile.organization}`,
+        activeProfile.title ? `TITLE:${activeProfile.title}` : "",
+        activeProfile.phoneMobile ? `TEL;TYPE=CELL,VOICE:${activeProfile.phoneMobile}` : "",
+        activeProfile.phoneWork ? `TEL;TYPE=WORK,VOICE:${activeProfile.phoneWork}` : "",
+        activeProfile.email ? `EMAIL;TYPE=PREF,INTERNET:${activeProfile.email}` : "",
+        activeProfile.website ? `URL:${activeProfile.website}` : "",
+        base64Photo ? `PHOTO;ENCODING=b;TYPE=JPEG:${base64Photo}` : "",
+        "END:VCARD"
+      ].filter(Boolean);
+
+      const blob = new Blob([vcardLines.join("\r\n")], { type: "text/vcard;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `${fullName}.vcf`.replace(/\s+/g, "_");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    }
+
+    renderCard();
+    document.getElementById("save-contact-btn").addEventListener("click", triggerVCardDownload);
+
+    window.addEventListener("load", () => {
+      setTimeout(triggerVCardDownload, 600);
+    });
+  </script>
+</body>
+</html>
